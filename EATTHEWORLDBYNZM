@@ -7,18 +7,16 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Hapus GUI lama jika skrip dijalankan ulang
 if PlayerGui:FindFirstChild("EatTheWorldControls") then
 	PlayerGui.EatTheWorldControls:Destroy()
 end
 
--- Membuat ScreenGui Utama
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "EatTheWorldControls"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = PlayerGui
 
--- Folder Penyimpan Status (Jembatan penghubung antara Part 1 dan Part 2)
+-- Folder Penyimpan Status
 local stateFolder = Instance.new("Folder")
 stateFolder.Name = "ControlStates"
 stateFolder.Parent = screenGui
@@ -42,12 +40,11 @@ targetSizeVal.Name = "TargetSize"
 targetSizeVal.Value = "100"
 targetSizeVal.Parent = stateFolder
 
--- Ukuran Menu (Terbuka vs Minimize)
+-- Ukuran Menu
 local EXPANDED_SIZE = UDim2.new(0, 240, 0, 280)
 local MINIMIZED_SIZE = UDim2.new(0, 240, 0, 35)
 local isMinimized = false
 
--- Frame Latar Belakang
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
 mainFrame.Size = EXPANDED_SIZE
@@ -109,7 +106,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 end)
 
--- Teks Judul Menu
+-- Teks Judul Menu + Indikator Size Live
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
 titleLabel.Size = UDim2.new(1, -75, 1, 0)
@@ -119,10 +116,10 @@ titleLabel.Text = "Eat The World"
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextSize = 13
+titleLabel.TextSize = 12
 titleLabel.Parent = headerFrame
 
--- Tombol Minimize ("-" / "+")
+-- Tombol Minimize
 local minimizeBtn = Instance.new("TextButton")
 minimizeBtn.Name = "MinimizeButton"
 minimizeBtn.Size = UDim2.new(0, 24, 0, 24)
@@ -186,7 +183,7 @@ end
 -- Membuat Semua Tombol & TextBox
 local updateSellVisual, updateSellTargetVisual
 
-createToggleButton("SellButton", "Auto Sell", 45, sellState, 0.85, function(isOn)
+_, updateSellVisual = createToggleButton("SellButton", "Auto Sell", 45, sellState, 0.85, function(isOn)
 	if isOn and sellTargetState.Value then
 		sellTargetState.Value = false
 		updateSellTargetVisual()
@@ -222,21 +219,24 @@ targetSizeBox:GetPropertyChangedSignal("Text"):Connect(function()
 	targetSizeVal.Value = targetSizeBox.Text
 end)
 
-createToggleButton("GrabButton", "Auto Grab", 135, grabState)
-createToggleButton("EatButton", "Auto Eat", 180, eatState)
+createToggleButton("GrabButton", "Auto Grab (Fast)", 135, grabState)
+createToggleButton("EatButton", "Auto Eat (Fast)", 180, eatState)
 createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, cubeState)
 
 -- ==========================================
--- PART 2: SISTEM EKSEKUSI & AUTO LOOP
+-- PART 2: SISTEM EKSEKUSI & FAST AUTO LOOP
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 -- Menghubungkan ke GUI dari Part 1
 local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
 local mainFrame = screenGui:WaitForChild("MainFrame")
+local headerFrame = mainFrame:WaitForChild("Header")
+local titleLabel = headerFrame:WaitForChild("Title")
 local stateFolder = screenGui:WaitForChild("ControlStates")
 
 local sellState = stateFolder:WaitForChild("Sell")
@@ -246,55 +246,102 @@ local eatState = stateFolder:WaitForChild("Eat")
 local cubeState = stateFolder:WaitForChild("CollectCube")
 local targetSizeVal = stateFolder:WaitForChild("TargetSize")
 
--- Fungsi konversi singkatan angka (contoh: "1.5K" -> 1500)
+-- Fungsi konversi singkatan angka
 local function parseFormattedNumber(str)
 	if not str then return nil end
-	str = str:gsub(",", ""):upper()
-	local numPart, suffix = str:match("(%d+%.?%d*)([KMBT]?)")
+	str = tostring(str):gsub(",", ""):gsub("%s+", ""):upper()
+	local numPart, suffix = str:match("(%d+%.?%d*)([A-Z]*)")
 	local num = tonumber(numPart)
 	if not num then return nil end
 	
-	local multipliers = { K = 1e3, M = 1e6, B = 1e9, T = 1e12 }
+	local multipliers = {
+		K = 1e3, M = 1e6, B = 1e9, T = 1e12,
+		QA = 1e15, QI = 1e18, SX = 1e21, SP = 1e24
+	}
 	if suffix and multipliers[suffix] then
 		num = num * multipliers[suffix]
 	end
 	return num
 end
 
--- Fungsi mengambil nilai Size pemain saat ini
-local function getCurrentPlayerSize()
+-- Fungsi Pemindaian untuk Mendapatkan Size & Status Penuh
+local function detectSizeAndFullStatus()
 	local character = LocalPlayer.Character
-	
+	local detectedSize = nil
+	local isFull = false
+
 	for _, target in ipairs({ LocalPlayer, character }) do
 		if target then
-			local attr = target:GetAttribute("Size") or target:GetAttribute("Mass") or target:GetAttribute("Weight")
-			if type(attr) == "number" then
-				return attr
+			for attrName, attrVal in pairs(target:GetAttributes()) do
+				local low = attrName:lower()
+				if type(attrVal) == "number" then
+					if low:find("size") or low:find("mass") or low:find("weight") or low:find("scale") or low:find("eat") then
+						if not low:find("max") then
+							detectedSize = attrVal
+						end
+					end
+				elseif type(attrVal) == "boolean" and low:find("full") and attrVal == true then
+					isFull = true
+				end
 			end
 		end
 	end
 
-	for _, obj in ipairs(LocalPlayer:GetDescendants()) do
-		if obj:IsA("NumberValue") or obj:IsA("IntValue") then
-			local n = obj.Name:lower()
-			if n == "size" or n == "mass" or n == "weight" then
-				return obj.Value
+	if not detectedSize then
+		local searchRoots = { LocalPlayer }
+		if character then table.insert(searchRoots, character) end
+
+		for _, root in ipairs(searchRoots) do
+			for _, obj in ipairs(root:GetDescendants()) do
+				if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+					local low = obj.Name:lower()
+					if not (low:find("cash") or low:find("coin") or low:find("money") or low:find("gem") or low:find("rebirth") or low:find("level")) then
+						if low:find("size") or low:find("mass") or low:find("weight") or low:find("food") or low:find("capacity") then
+							if not low:find("max") then
+								detectedSize = obj.Value
+								break
+							end
+						end
+					end
+				end
 			end
+			if detectedSize then break end
 		end
 	end
 
 	for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
-		if guiObj:IsA("TextLabel") and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
-			local text = guiObj.Text
-			local curStr = text:match("[Ss]ize%s*:?%s*([%d%.,]+[KMBTkmbt]?)") or text:match("([%d%.,]+[KMBTkmbt]?)%s*/")
-			if curStr then
-				local val = parseFormattedNumber(curStr)
-				if val then return val end
+		if (guiObj:IsA("TextLabel") or guiObj:IsA("TextButton")) and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
+			local rawText = guiObj.Text
+			if rawText and rawText ~= "" then
+				local upperText = rawText:upper()
+
+				if upperText == "FULL" or upperText == "FULL!" or upperText:find("MAX SIZE") or upperText:find("STOMACH FULL") then
+					isFull = true
+				end
+
+				local curStr, maxStr = rawText:match("([%d%.,]+[A-Za-z]*)%s*/%s*([%d%.,]+[A-Za-z]*)")
+				if curStr and maxStr then
+					local cNum = parseFormattedNumber(curStr)
+					local mNum = parseFormattedNumber(maxStr)
+					if cNum and mNum and mNum > 0 then
+						detectedSize = detectedSize or cNum
+						if cNum >= mNum then
+							isFull = true
+						end
+					end
+				end
+
+				if not detectedSize then
+					local labelNum = rawText:match("[Ss]ize%s*:?%s*([%d%.,]+[A-Za-z]*)") or rawText:match("[Mm]ass%s*:?%s*([%d%.,]+[A-Za-z]*)")
+					if labelNum then
+						detectedSize = parseFormattedNumber(labelNum)
+					end
+				end
 			end
 		end
 	end
 
-	return nil
+	return detectedSize, isFull
 end
 
 -- Fungsi mendapatkan folder Events secara aman
@@ -306,38 +353,62 @@ local function getEventsFolder()
 	return nil
 end
 
--- Loop Eksekusi Utama (Sell, Sell At Target, Grab, Eat)
-task.spawn(function()
-	while task.wait(0.2) do
-		local events = getEventsFolder()
-		if events then
-			if sellState.Value and events:FindFirstChild("Sell") then
-				events.Sell:FireServer()
+-- 1. Loop Cepat Khusus Auto Grab & Auto Eat (Berjalan setiap frame via Heartbeat)
+local grabArgs = {false, false, false}
+RunService.Heartbeat:Connect(function()
+	if not grabState.Value and not eatState.Value then return end
+
+	local events = getEventsFolder()
+	if events then
+		if grabState.Value then
+			local grabEvent = events:FindFirstChild("Grab")
+			if grabEvent then
+				grabEvent:FireServer(unpack(grabArgs))
 			end
+		end
 
-			if sellTargetState.Value and events:FindFirstChild("Sell") then
-				local targetNum = parseFormattedNumber(targetSizeVal.Value)
-				local currentSize = getCurrentPlayerSize()
-
-				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
-					events.Sell:FireServer()
-					task.wait(0.5)
-				end
-			end
-
-			if grabState.Value and events:FindFirstChild("Grab") then
-				local args = {false, false, false}
-				events.Grab:FireServer(unpack(args))
-			end
-
-			if eatState.Value and events:FindFirstChild("Eat") then
-				events.Eat:FireServer()
+		if eatState.Value then
+			local eatEvent = events:FindFirstChild("Eat")
+			if eatEvent then
+				eatEvent:FireServer()
 			end
 		end
 	end
 end)
 
--- Loop Eksekusi Khusus Auto Collect Cube
+-- 2. Loop Eksekusi Auto Sell & Pemantau Size
+task.spawn(function()
+	while task.wait(0.15) do
+		local currentSize, isFull = detectSizeAndFullStatus()
+
+		if currentSize then
+			titleLabel.Text = "ETW | Size: " .. tostring(math.floor(currentSize))
+		else
+			titleLabel.Text = "Eat The World"
+		end
+
+		local events = getEventsFolder()
+		if events then
+			-- Auto Sell Terus-Menerus
+			if sellState.Value and events:FindFirstChild("Sell") then
+				events.Sell:FireServer()
+			end
+
+			-- Sell At (Jual jika mencapai angka di TextBox ATAU terdeteksi Full)
+			if sellTargetState.Value and events:FindFirstChild("Sell") then
+				local targetNum = parseFormattedNumber(targetSizeVal.Value)
+				local reachedTarget = (targetNum and targetNum > 0 and currentSize and currentSize >= targetNum)
+
+				if reachedTarget or isFull then
+					events.Sell:FireServer()
+					task.wait(0.4)
+				end
+			end
+		end
+	end
+end)
+
+-- 3. Loop Eksekusi Khusus Auto Collect Cube
 task.spawn(function()
 	while task.wait() do
 		if cubeState.Value then
