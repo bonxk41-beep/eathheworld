@@ -1,0 +1,355 @@
+-- ==========================================
+-- PART 1: GUI, LOGO BERPUTAR & TOMBOL KONTROL
+-- ==========================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Hapus GUI lama jika skrip dijalankan ulang
+if PlayerGui:FindFirstChild("EatTheWorldControls") then
+	PlayerGui.EatTheWorldControls:Destroy()
+end
+
+-- Membuat ScreenGui Utama
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "EatTheWorldControls"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = PlayerGui
+
+-- Folder Penyimpan Status (Jembatan penghubung antara Part 1 dan Part 2)
+local stateFolder = Instance.new("Folder")
+stateFolder.Name = "ControlStates"
+stateFolder.Parent = screenGui
+
+local function createStateValue(name, defaultVal)
+	local val = Instance.new("BoolValue")
+	val.Name = name
+	val.Value = defaultVal
+	val.Parent = stateFolder
+	return val
+end
+
+local sellState = createStateValue("Sell", false)
+local sellTargetState = createStateValue("SellTarget", false)
+local grabState = createStateValue("Grab", false)
+local eatState = createStateValue("Eat", false)
+local cubeState = createStateValue("CollectCube", false)
+
+local targetSizeVal = Instance.new("StringValue")
+targetSizeVal.Name = "TargetSize"
+targetSizeVal.Value = "100"
+targetSizeVal.Parent = stateFolder
+
+-- Ukuran Menu (Terbuka vs Minimize)
+local EXPANDED_SIZE = UDim2.new(0, 240, 0, 280)
+local MINIMIZED_SIZE = UDim2.new(0, 240, 0, 35)
+local isMinimized = false
+
+-- Frame Latar Belakang
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = EXPANDED_SIZE
+mainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 8)
+uiCorner.Parent = mainFrame
+
+-- Header / Bar Judul
+local headerFrame = Instance.new("Frame")
+headerFrame.Name = "Header"
+headerFrame.Size = UDim2.new(1, 0, 0, 35)
+headerFrame.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+headerFrame.BorderSizePixel = 0
+headerFrame.Parent = mainFrame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 8)
+headerCorner.Parent = headerFrame
+
+-- Logo "N" Berputar
+local logoContainer = Instance.new("Frame")
+logoContainer.Name = "LogoContainer"
+logoContainer.Size = UDim2.new(0, 24, 0, 24)
+logoContainer.Position = UDim2.new(0, 8, 0.5, -12)
+logoContainer.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+logoContainer.BorderSizePixel = 0
+logoContainer.Parent = headerFrame
+
+local logoCorner = Instance.new("UICorner")
+logoCorner.CornerRadius = UDim.new(1, 0)
+logoCorner.Parent = logoContainer
+
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = Color3.fromRGB(255, 255, 255)
+logoStroke.Thickness = 1.5
+logoStroke.Parent = logoContainer
+
+local logoLabel = Instance.new("TextLabel")
+logoLabel.Name = "LogoText"
+logoLabel.Size = UDim2.new(1, 0, 1, 0)
+logoLabel.BackgroundTransparency = 1
+logoLabel.Text = "N"
+logoLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+logoLabel.Font = Enum.Font.GothamBlack
+logoLabel.TextSize = 14
+logoLabel.Parent = logoContainer
+
+RunService.RenderStepped:Connect(function(deltaTime)
+	if logoLabel and logoLabel.Parent then
+		logoLabel.Rotation = (logoLabel.Rotation + (120 * deltaTime)) % 360
+	end
+end)
+
+-- Teks Judul Menu
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.Size = UDim2.new(1, -75, 1, 0)
+titleLabel.Position = UDim2.new(0, 38, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Eat The World"
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 13
+titleLabel.Parent = headerFrame
+
+-- Tombol Minimize ("-" / "+")
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Name = "MinimizeButton"
+minimizeBtn.Size = UDim2.new(0, 24, 0, 24)
+minimizeBtn.Position = UDim2.new(1, -30, 0.5, -12)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(65, 65, 80)
+minimizeBtn.Text = "-"
+minimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.TextSize = 16
+minimizeBtn.Parent = headerFrame
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 6)
+minCorner.Parent = minimizeBtn
+
+minimizeBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	local targetSize = isMinimized and MINIMIZED_SIZE or EXPANDED_SIZE
+	minimizeBtn.Text = isMinimized and "+" or "-"
+	TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = targetSize }):Play()
+end)
+
+-- Fungsi Pembantu Pembuat Tombol
+local function createToggleButton(buttonName, displayText, yPos, stateObj, customWidth, onToggleCallback)
+	local button = Instance.new("TextButton")
+	button.Name = buttonName
+	button.Size = UDim2.new(customWidth or 0.85, 0, 0, 35)
+	button.Position = UDim2.new(0.075, 0, 0, yPos)
+	button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+	button.Text = displayText .. ": OFF"
+	button.TextColor3 = Color3.fromRGB(255, 255, 255)
+	button.Font = Enum.Font.GothamSemibold
+	button.TextSize = 12
+	button.Parent = mainFrame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = button
+
+	local function updateVisual()
+		if stateObj.Value then
+			button.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+			button.Text = displayText .. ": ON"
+		else
+			button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+			button.Text = displayText .. ": OFF"
+		end
+	end
+
+	button.MouseButton1Click:Connect(function()
+		stateObj.Value = not stateObj.Value
+		updateVisual()
+		if onToggleCallback then
+			onToggleCallback(stateObj.Value)
+		end
+	end)
+
+	return button, updateVisual
+end
+
+-- Membuat Semua Tombol & TextBox
+local updateSellVisual, updateSellTargetVisual
+
+createToggleButton("SellButton", "Auto Sell", 45, sellState, 0.85, function(isOn)
+	if isOn and sellTargetState.Value then
+		sellTargetState.Value = false
+		updateSellTargetVisual()
+	end
+end)
+
+_, updateSellTargetVisual = createToggleButton("SellTargetButton", "Sell At", 90, sellTargetState, 0.53, function(isOn)
+	if isOn and sellState.Value then
+		sellState.Value = false
+		updateSellVisual()
+	end
+end)
+
+local targetSizeBox = Instance.new("TextBox")
+targetSizeBox.Name = "TargetSizeBox"
+targetSizeBox.Size = UDim2.new(0.29, 0, 0, 35)
+targetSizeBox.Position = UDim2.new(0.635, 0, 0, 90)
+targetSizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+targetSizeBox.Text = "100"
+targetSizeBox.PlaceholderText = "Size"
+targetSizeBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+targetSizeBox.PlaceholderColor3 = Color3.fromRGB(160, 160, 160)
+targetSizeBox.Font = Enum.Font.GothamBold
+targetSizeBox.TextSize = 13
+targetSizeBox.ClearTextOnFocus = false
+targetSizeBox.Parent = mainFrame
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 6)
+boxCorner.Parent = targetSizeBox
+
+targetSizeBox:GetPropertyChangedSignal("Text"):Connect(function()
+	targetSizeVal.Value = targetSizeBox.Text
+end)
+
+createToggleButton("GrabButton", "Auto Grab", 135, grabState)
+createToggleButton("EatButton", "Auto Eat", 180, eatState)
+createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, cubeState)
+
+-- ==========================================
+-- PART 2: SISTEM EKSEKUSI & AUTO LOOP
+-- ==========================================
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Menghubungkan ke GUI dari Part 1
+local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
+local mainFrame = screenGui:WaitForChild("MainFrame")
+local stateFolder = screenGui:WaitForChild("ControlStates")
+
+local sellState = stateFolder:WaitForChild("Sell")
+local sellTargetState = stateFolder:WaitForChild("SellTarget")
+local grabState = stateFolder:WaitForChild("Grab")
+local eatState = stateFolder:WaitForChild("Eat")
+local cubeState = stateFolder:WaitForChild("CollectCube")
+local targetSizeVal = stateFolder:WaitForChild("TargetSize")
+
+-- Fungsi konversi singkatan angka (contoh: "1.5K" -> 1500)
+local function parseFormattedNumber(str)
+	if not str then return nil end
+	str = str:gsub(",", ""):upper()
+	local numPart, suffix = str:match("(%d+%.?%d*)([KMBT]?)")
+	local num = tonumber(numPart)
+	if not num then return nil end
+	
+	local multipliers = { K = 1e3, M = 1e6, B = 1e9, T = 1e12 }
+	if suffix and multipliers[suffix] then
+		num = num * multipliers[suffix]
+	end
+	return num
+end
+
+-- Fungsi mengambil nilai Size pemain saat ini
+local function getCurrentPlayerSize()
+	local character = LocalPlayer.Character
+	
+	for _, target in ipairs({ LocalPlayer, character }) do
+		if target then
+			local attr = target:GetAttribute("Size") or target:GetAttribute("Mass") or target:GetAttribute("Weight")
+			if type(attr) == "number" then
+				return attr
+			end
+		end
+	end
+
+	for _, obj in ipairs(LocalPlayer:GetDescendants()) do
+		if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+			local n = obj.Name:lower()
+			if n == "size" or n == "mass" or n == "weight" then
+				return obj.Value
+			end
+		end
+	end
+
+	for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
+		if guiObj:IsA("TextLabel") and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
+			local text = guiObj.Text
+			local curStr = text:match("[Ss]ize%s*:?%s*([%d%.,]+[KMBTkmbt]?)") or text:match("([%d%.,]+[KMBTkmbt]?)%s*/")
+			if curStr then
+				local val = parseFormattedNumber(curStr)
+				if val then return val end
+			end
+		end
+	end
+
+	return nil
+end
+
+-- Fungsi mendapatkan folder Events secara aman
+local function getEventsFolder()
+	local character = LocalPlayer.Character
+	if character then
+		return character:FindFirstChild("Events")
+	end
+	return nil
+end
+
+-- Loop Eksekusi Utama (Sell, Sell At Target, Grab, Eat)
+task.spawn(function()
+	while task.wait(0.2) do
+		local events = getEventsFolder()
+		if events then
+			if sellState.Value and events:FindFirstChild("Sell") then
+				events.Sell:FireServer()
+			end
+
+			if sellTargetState.Value and events:FindFirstChild("Sell") then
+				local targetNum = parseFormattedNumber(targetSizeVal.Value)
+				local currentSize = getCurrentPlayerSize()
+
+				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
+					events.Sell:FireServer()
+					task.wait(0.5)
+				end
+			end
+
+			if grabState.Value and events:FindFirstChild("Grab") then
+				local args = {false, false, false}
+				events.Grab:FireServer(unpack(args))
+			end
+
+			if eatState.Value and events:FindFirstChild("Eat") then
+				events.Eat:FireServer()
+			end
+		end
+	end
+end)
+
+-- Loop Eksekusi Khusus Auto Collect Cube
+task.spawn(function()
+	while task.wait() do
+		if cubeState.Value then
+			local character = LocalPlayer.Character
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				for _, c in pairs(Workspace:GetChildren()) do
+					if c.Name == "Cube" and c:IsA("Part") then
+						c.CFrame = hrp.CFrame
+					end
+				end
+			end
+		end
+	end
+end)
