@@ -224,7 +224,7 @@ createToggleButton("EatButton", "Auto Eat (Fast)", 180, eatState)
 createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, cubeState)
 
 -- ==========================================
--- PART 2: SISTEM EKSEKUSI & FAST AUTO LOOP
+-- PART 2: SISTEM EKSEKUSI & DETEKSI SIZE AKURAT
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -250,7 +250,7 @@ local targetSizeVal = stateFolder:WaitForChild("TargetSize")
 local function parseFormattedNumber(str)
 	if not str then return nil end
 	str = tostring(str):gsub(",", ""):gsub("%s+", ""):upper()
-	local numPart, suffix = str:match("(%d+%.?%d*)([A-Z]*)")
+	local numPart, suffix = str:match("^(%d+%.?%d*)([A-Z]*)$")
 	local num = tonumber(numPart)
 	if not num then return nil end
 	
@@ -258,90 +258,75 @@ local function parseFormattedNumber(str)
 		K = 1e3, M = 1e6, B = 1e9, T = 1e12,
 		QA = 1e15, QI = 1e18, SX = 1e21, SP = 1e24
 	}
-	if suffix and multipliers[suffix] then
-		num = num * multipliers[suffix]
+	if suffix and suffix ~= "" then
+		if multipliers[suffix] then
+			num = num * multipliers[suffix]
+		else
+			return nil -- Abaikan teks jika akhiran huruf bukan satuan angka
+		end
 	end
 	return num
 end
 
--- Fungsi Pemindaian untuk Mendapatkan Size & Status Penuh
-local function detectSizeAndFullStatus()
+-- Fungsi Pemindaian Khusus Nilai Size Pemain (Tanpa terganggu UI lain)
+local function getExactPlayerSize()
 	local character = LocalPlayer.Character
-	local detectedSize = nil
-	local isFull = false
 
+	-- 1. Prioritas Utama: Cek leaderstats pemain (paling akurat di Roblox)
+	local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+	if leaderstats then
+		for _, stat in ipairs(leaderstats:GetChildren()) do
+			if stat:IsA("NumberValue") or stat:IsA("IntValue") then
+				local low = stat.Name:lower()
+				if low == "size" or low == "mass" or low == "weight" then
+					return stat.Value
+				end
+			end
+		end
+	end
+
+	-- 2. Prioritas Kedua: Cek Attributes persis bernama Size / Mass pada Player atau Character
 	for _, target in ipairs({ LocalPlayer, character }) do
 		if target then
-			for attrName, attrVal in pairs(target:GetAttributes()) do
-				local low = attrName:lower()
-				if type(attrVal) == "number" then
-					if low:find("size") or low:find("mass") or low:find("weight") or low:find("scale") or low:find("eat") then
-						if not low:find("max") then
-							detectedSize = attrVal
-						end
-					end
-				elseif type(attrVal) == "boolean" and low:find("full") and attrVal == true then
-					isFull = true
-				end
+			local attrSize = target:GetAttribute("Size") or target:GetAttribute("Mass") or target:GetAttribute("Weight")
+			if type(attrSize) == "number" then
+				return attrSize
 			end
 		end
 	end
 
-	if not detectedSize then
-		local searchRoots = { LocalPlayer }
-		if character then table.insert(searchRoots, character) end
-
-		for _, root in ipairs(searchRoots) do
-			for _, obj in ipairs(root:GetDescendants()) do
+	-- 3. Prioritas Ketiga: Cek folder Stats / Data di dalam LocalPlayer
+	for _, folderName in ipairs({ "Stats", "Data", "PlayerData", "Values" }) do
+		local folder = LocalPlayer:FindFirstChild(folderName)
+		if folder then
+			for _, obj in ipairs(folder:GetDescendants()) do
 				if obj:IsA("NumberValue") or obj:IsA("IntValue") then
 					local low = obj.Name:lower()
-					if not (low:find("cash") or low:find("coin") or low:find("money") or low:find("gem") or low:find("rebirth") or low:find("level")) then
-						if low:find("size") or low:find("mass") or low:find("weight") or low:find("food") or low:find("capacity") then
-							if not low:find("max") then
-								detectedSize = obj.Value
-								break
-							end
-						end
+					if low == "size" or low == "mass" or low == "weight" then
+						return obj.Value
 					end
 				end
 			end
-			if detectedSize then break end
 		end
 	end
 
+	-- 4. Prioritas Terakhir: Hanya baca UI yang secara eksplisit bertuliskan "Size:"
 	for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
-		if (guiObj:IsA("TextLabel") or guiObj:IsA("TextButton")) and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
+		if guiObj:IsA("TextLabel") and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
 			local rawText = guiObj.Text
-			if rawText and rawText ~= "" then
-				local upperText = rawText:upper()
-
-				if upperText == "FULL" or upperText == "FULL!" or upperText:find("MAX SIZE") or upperText:find("STOMACH FULL") then
-					isFull = true
-				end
-
-				local curStr, maxStr = rawText:match("([%d%.,]+[A-Za-z]*)%s*/%s*([%d%.,]+[A-Za-z]*)")
-				if curStr and maxStr then
-					local cNum = parseFormattedNumber(curStr)
-					local mNum = parseFormattedNumber(maxStr)
-					if cNum and mNum and mNum > 0 then
-						detectedSize = detectedSize or cNum
-						if cNum >= mNum then
-							isFull = true
-						end
-					end
-				end
-
-				if not detectedSize then
-					local labelNum = rawText:match("[Ss]ize%s*:?%s*([%d%.,]+[A-Za-z]*)") or rawText:match("[Mm]ass%s*:?%s*([%d%.,]+[A-Za-z]*)")
-					if labelNum then
-						detectedSize = parseFormattedNumber(labelNum)
+			if rawText then
+				local sizeStr = rawText:match("[Ss]ize%s*:%s*([%d%.,]+[A-Za-z]*)")
+				if sizeStr then
+					local parsed = parseFormattedNumber(sizeStr)
+					if parsed then
+						return parsed
 					end
 				end
 			end
 		end
 	end
 
-	return detectedSize, isFull
+	return nil
 end
 
 -- Fungsi mendapatkan folder Events secara aman
@@ -353,7 +338,7 @@ local function getEventsFolder()
 	return nil
 end
 
--- 1. Loop Cepat Khusus Auto Grab & Auto Eat (Berjalan setiap frame via Heartbeat)
+-- 1. Loop Cepat Khusus Auto Grab & Auto Eat
 local grabArgs = {false, false, false}
 RunService.Heartbeat:Connect(function()
 	if not grabState.Value and not eatState.Value then return end
@@ -379,12 +364,13 @@ end)
 -- 2. Loop Eksekusi Auto Sell & Pemantau Size
 task.spawn(function()
 	while task.wait(0.15) do
-		local currentSize, isFull = detectSizeAndFullStatus()
+		local currentSize = getExactPlayerSize()
 
+		-- Tampilkan angka Size yang terbaca di header menu
 		if currentSize then
 			titleLabel.Text = "ETW | Size: " .. tostring(math.floor(currentSize))
 		else
-			titleLabel.Text = "Eat The World"
+			titleLabel.Text = "ETW | Size: ?"
 		end
 
 		local events = getEventsFolder()
@@ -394,14 +380,13 @@ task.spawn(function()
 				events.Sell:FireServer()
 			end
 
-			-- Sell At (Jual jika mencapai angka di TextBox ATAU terdeteksi Full)
+			-- Sell At: HANYA menjual jika currentSize valid & benar-benar >= angka di TextBox
 			if sellTargetState.Value and events:FindFirstChild("Sell") then
 				local targetNum = parseFormattedNumber(targetSizeVal.Value)
-				local reachedTarget = (targetNum and targetNum > 0 and currentSize and currentSize >= targetNum)
 
-				if reachedTarget or isFull then
+				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
 					events.Sell:FireServer()
-					task.wait(0.4)
+					task.wait(0.5) -- Jeda agar tidak spam sell saat server sedang mereset Size
 				end
 			end
 		end
