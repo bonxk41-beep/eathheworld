@@ -492,7 +492,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- PART 3: AUTO GRAB, EAT, CUBE & THROW BEHIND
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW (ANTI-JATUH)
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -558,33 +558,61 @@ task.spawn(function()
 	end
 end)
 
--- 3. Loop Eksekusi Auto Throw Behind Player
+-- 3. Pengunci Posisi Anti-Jatuh di Belakang Target (Setiap Frame)
+local wasThrowing = false
+RunService.Heartbeat:Connect(function()
+	local myChar = LocalPlayer.Character
+	local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+
+	if throwState.Value and targetPlayerVal.Value ~= "" then
+		local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
+		local targetChar = targetPlayer and targetPlayer.Character
+		local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+
+		if targetHRP and myHRP then
+			wasThrowing = true
+			-- Kunci gravitasi dan momentum agar tidak jatuh ke bawah
+			myHRP.Anchored = true
+			myHRP.AssemblyLinearVelocity = Vector3.zero
+			myHRP.AssemblyAngularVelocity = Vector3.zero
+
+			-- Posisikan tepat 5 stud di belakang target & menghadap ke target
+			local behindPos = (targetHRP.CFrame * CFrame.new(0, 0, 5)).Position
+			myHRP.CFrame = CFrame.lookAt(behindPos, targetHRP.Position)
+			return
+		end
+	end
+
+	-- Lepas kunci (Anchored = false) otomatis saat Auto Throw dimatikan atau target hilang
+	if wasThrowing and myHRP then
+		myHRP.Anchored = false
+		myHRP.AssemblyLinearVelocity = Vector3.zero
+		if myHum then
+			myHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+		wasThrowing = false
+	end
+end)
+
+-- 4. Loop Eksekusi Grab & Throw saat Posisi Terkunci
 task.spawn(function()
 	while task.wait(0.15) do
 		if throwState.Value and targetPlayerVal.Value ~= "" then
 			local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
-			local targetChar = targetPlayer and targetPlayer.Character
-			local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+			if targetPlayer and targetPlayer.Character then
+				local events = getEventsFolder()
+				if events then
+					local grabEvent = events:FindFirstChild("Grab")
+					local throwEvent = events:FindFirstChild("Throw")
 
-			local myChar = LocalPlayer.Character
-			local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
-			local events = getEventsFolder()
-
-			if targetHRP and myHRP and events then
-				-- Posisikan karakter 5 stud di belakang punggung target dan menghadap ke target
-				local behindCFrame = targetHRP.CFrame * CFrame.new(0, 0, 5)
-				myHRP.CFrame = CFrame.lookAt(behindCFrame.Position, targetHRP.Position)
-
-				-- Ambil objek lalu lempar menggunakan Throw:FireServer()
-				local grabEvent = events:FindFirstChild("Grab")
-				local throwEvent = events:FindFirstChild("Throw")
-
-				if grabEvent then
-					grabEvent:FireServer(unpack(grabArgs))
-				end
-				task.wait(0.05)
-				if throwEvent then
-					throwEvent:FireServer()
+					if grabEvent then
+						grabEvent:FireServer(unpack(grabArgs))
+					end
+					task.wait(0.05)
+					if throwEvent then
+						throwEvent:FireServer()
+					end
 				end
 			end
 		end
