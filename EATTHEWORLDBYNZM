@@ -1,5 +1,5 @@
 -- ==========================================
--- PART 1: GUI, LOGO BERPUTAR & TOMBOL KONTROL
+-- PART 1A: KERANGKA GUI, HEADER, LOGO & STATE
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -16,7 +16,7 @@ screenGui.Name = "EatTheWorldControls"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = PlayerGui
 
--- Folder Penyimpan Status
+-- Folder Penyimpan Status (Penghubung semua part)
 local stateFolder = Instance.new("Folder")
 stateFolder.Name = "ControlStates"
 stateFolder.Parent = screenGui
@@ -29,26 +29,36 @@ local function createStateValue(name, defaultVal)
 	return val
 end
 
-local sellState = createStateValue("Sell", false)
-local sellTargetState = createStateValue("SellTarget", false)
-local grabState = createStateValue("Grab", false)
-local eatState = createStateValue("Eat", false)
-local cubeState = createStateValue("CollectCube", false)
+createStateValue("Sell", false)
+createStateValue("SellTarget", false)
+createStateValue("Grab", false)
+createStateValue("Eat", false)
+createStateValue("CollectCube", false)
+createStateValue("AutoThrow", false)
 
 local targetSizeVal = Instance.new("StringValue")
 targetSizeVal.Name = "TargetSize"
 targetSizeVal.Value = "100"
 targetSizeVal.Parent = stateFolder
 
+local targetPlayerVal = Instance.new("StringValue")
+targetPlayerVal.Name = "TargetPlayer"
+targetPlayerVal.Value = ""
+targetPlayerVal.Parent = stateFolder
+
 -- Ukuran Menu
-local EXPANDED_SIZE = UDim2.new(0, 240, 0, 280)
+local EXPANDED_SIZE = UDim2.new(0, 240, 0, 365)
 local MINIMIZED_SIZE = UDim2.new(0, 240, 0, 35)
-local isMinimized = false
+
+local isMinimizedVal = Instance.new("BoolValue")
+isMinimizedVal.Name = "IsMinimized"
+isMinimizedVal.Value = false
+isMinimizedVal.Parent = stateFolder
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
 mainFrame.Size = EXPANDED_SIZE
-mainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+mainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
@@ -106,7 +116,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 end)
 
--- Teks Judul Menu + Indikator Size Live
+-- Teks Judul Menu
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
 titleLabel.Size = UDim2.new(1, -75, 1, 0)
@@ -136,11 +146,33 @@ minCorner.CornerRadius = UDim.new(0, 6)
 minCorner.Parent = minimizeBtn
 
 minimizeBtn.MouseButton1Click:Connect(function()
-	isMinimized = not isMinimized
-	local targetSize = isMinimized and MINIMIZED_SIZE or EXPANDED_SIZE
-	minimizeBtn.Text = isMinimized and "+" or "-"
+	isMinimizedVal.Value = not isMinimizedVal.Value
+	local targetSize = isMinimizedVal.Value and MINIMIZED_SIZE or EXPANDED_SIZE
+	minimizeBtn.Text = isMinimizedVal.Value and "+" or "-"
 	TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = targetSize }):Play()
 end)
+
+-- ==========================================
+-- PART 1B: TOMBOL FITUR, TEXTBOX & DROPDOWN PEMAIN
+-- ==========================================
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Menghubungkan ke kerangka dari Part 1a
+local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
+local mainFrame = screenGui:WaitForChild("MainFrame")
+local stateFolder = screenGui:WaitForChild("ControlStates")
+
+local sellState = stateFolder:WaitForChild("Sell")
+local sellTargetState = stateFolder:WaitForChild("SellTarget")
+local grabState = stateFolder:WaitForChild("Grab")
+local eatState = stateFolder:WaitForChild("Eat")
+local cubeState = stateFolder:WaitForChild("CollectCube")
+local throwState = stateFolder:WaitForChild("AutoThrow")
+local targetSizeVal = stateFolder:WaitForChild("TargetSize")
+local targetPlayerVal = stateFolder:WaitForChild("TargetPlayer")
+local isMinimizedVal = stateFolder:WaitForChild("IsMinimized")
 
 -- Fungsi Pembantu Pembuat Tombol
 local function createToggleButton(buttonName, displayText, yPos, stateObj, customWidth, onToggleCallback)
@@ -180,7 +212,7 @@ local function createToggleButton(buttonName, displayText, yPos, stateObj, custo
 	return button, updateVisual
 end
 
--- Membuat Semua Tombol & TextBox
+-- Membuat Tombol Utama
 local updateSellVisual, updateSellTargetVisual
 
 _, updateSellVisual = createToggleButton("SellButton", "Auto Sell", 45, sellState, 0.85, function(isOn)
@@ -222,17 +254,117 @@ end)
 createToggleButton("GrabButton", "Auto Grab (Fast)", 135, grabState)
 createToggleButton("EatButton", "Auto Eat (Fast)", 180, eatState)
 createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, cubeState)
+createToggleButton("AutoThrowButton", "Auto Throw Behind", 270, throwState)
+
+-- Tombol Pemilih Target Pemain (Dropdown Toggle)
+local playerDropdownBtn = Instance.new("TextButton")
+playerDropdownBtn.Name = "PlayerDropdownButton"
+playerDropdownBtn.Size = UDim2.new(0.85, 0, 0, 32)
+playerDropdownBtn.Position = UDim2.new(0.075, 0, 0, 315)
+playerDropdownBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+playerDropdownBtn.Text = "Target: [Pilih Pemain] ▼"
+playerDropdownBtn.TextColor3 = Color3.fromRGB(230, 230, 230)
+playerDropdownBtn.Font = Enum.Font.GothamSemibold
+playerDropdownBtn.TextSize = 12
+playerDropdownBtn.Parent = mainFrame
+
+local dropCorner = Instance.new("UICorner")
+dropCorner.CornerRadius = UDim.new(0, 6)
+dropCorner.Parent = playerDropdownBtn
+
+-- Daftar ScrollingFrame Pemain di Server
+local playerListFrame = Instance.new("ScrollingFrame")
+playerListFrame.Name = "PlayerListFrame"
+playerListFrame.Size = UDim2.new(0.85, 0, 0, 120)
+playerListFrame.Position = UDim2.new(0.075, 0, 0, 352)
+playerListFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+playerListFrame.BorderSizePixel = 0
+playerListFrame.ScrollBarThickness = 4
+playerListFrame.Visible = false
+playerListFrame.ZIndex = 10
+playerListFrame.Parent = mainFrame
+
+local listCorner = Instance.new("UICorner")
+listCorner.CornerRadius = UDim.new(0, 6)
+listCorner.Parent = playerListFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 3)
+listLayout.SortOrder = Enum.SortOrder.Name
+listLayout.Parent = playerListFrame
+
+local isDropdownOpen = false
+local function setDropdownOpen(open)
+	isDropdownOpen = open
+	playerListFrame.Visible = open
+	if not isMinimizedVal.Value then
+		local targetH = open and 485 or 365
+		mainFrame.Size = UDim2.new(0, 240, 0, targetH)
+	end
+end
+
+playerDropdownBtn.MouseButton1Click:Connect(function()
+	setDropdownOpen(not isDropdownOpen)
+end)
+
+-- Fungsi Refresh Daftar Pemain Otomatis (Saat Pemain Masuk / Keluar)
+local function refreshPlayerList()
+	for _, child in ipairs(playerListFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	if targetPlayerVal.Value ~= "" and not Players:FindFirstChild(targetPlayerVal.Value) then
+		targetPlayerVal.Value = ""
+		playerDropdownBtn.Text = "Target: [Pilih Pemain] ▼"
+	end
+
+	local count = 0
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			count = count + 1
+			local itemBtn = Instance.new("TextButton")
+			itemBtn.Name = plr.Name
+			itemBtn.Size = UDim2.new(1, -6, 0, 26)
+			itemBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 70)
+			itemBtn.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
+			itemBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			itemBtn.Font = Enum.Font.Gotham
+			itemBtn.TextSize = 11
+			itemBtn.ZIndex = 11
+			itemBtn.Parent = playerListFrame
+
+			local itemCorner = Instance.new("UICorner")
+			itemCorner.CornerRadius = UDim.new(0, 4)
+			itemCorner.Parent = itemBtn
+
+			itemBtn.MouseButton1Click:Connect(function()
+				targetPlayerVal.Value = plr.Name
+				playerDropdownBtn.Text = "Target: " .. plr.Name .. " ▼"
+				setDropdownOpen(false)
+			end)
+		end
+	end
+
+	playerListFrame.CanvasSize = UDim2.new(0, 0, 0, count * 29)
+end
+
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(function()
+	task.defer(refreshPlayerList)
+end)
+
+refreshPlayerList()
 
 -- ==========================================
--- PART 2: SISTEM EKSEKUSI & DETEKSI SIZE AKURAT
+-- PART 2: AUTO SELL, SELL AT & PEMANTAU SIZE
 -- ==========================================
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Menghubungkan ke GUI dari Part 1
+-- Menghubungkan ke GUI dari Part 1a
 local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
 local mainFrame = screenGui:WaitForChild("MainFrame")
 local headerFrame = mainFrame:WaitForChild("Header")
@@ -241,9 +373,6 @@ local stateFolder = screenGui:WaitForChild("ControlStates")
 
 local sellState = stateFolder:WaitForChild("Sell")
 local sellTargetState = stateFolder:WaitForChild("SellTarget")
-local grabState = stateFolder:WaitForChild("Grab")
-local eatState = stateFolder:WaitForChild("Eat")
-local cubeState = stateFolder:WaitForChild("CollectCube")
 local targetSizeVal = stateFolder:WaitForChild("TargetSize")
 
 -- Fungsi konversi singkatan angka
@@ -262,17 +391,16 @@ local function parseFormattedNumber(str)
 		if multipliers[suffix] then
 			num = num * multipliers[suffix]
 		else
-			return nil -- Abaikan teks jika akhiran huruf bukan satuan angka
+			return nil
 		end
 	end
 	return num
 end
 
--- Fungsi Pemindaian Khusus Nilai Size Pemain (Tanpa terganggu UI lain)
+-- Fungsi Pemindaian Nilai Size Pemain
 local function getExactPlayerSize()
 	local character = LocalPlayer.Character
 
-	-- 1. Prioritas Utama: Cek leaderstats pemain (paling akurat di Roblox)
 	local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
 	if leaderstats then
 		for _, stat in ipairs(leaderstats:GetChildren()) do
@@ -285,7 +413,6 @@ local function getExactPlayerSize()
 		end
 	end
 
-	-- 2. Prioritas Kedua: Cek Attributes persis bernama Size / Mass pada Player atau Character
 	for _, target in ipairs({ LocalPlayer, character }) do
 		if target then
 			local attrSize = target:GetAttribute("Size") or target:GetAttribute("Mass") or target:GetAttribute("Weight")
@@ -295,7 +422,6 @@ local function getExactPlayerSize()
 		end
 	end
 
-	-- 3. Prioritas Ketiga: Cek folder Stats / Data di dalam LocalPlayer
 	for _, folderName in ipairs({ "Stats", "Data", "PlayerData", "Values" }) do
 		local folder = LocalPlayer:FindFirstChild(folderName)
 		if folder then
@@ -310,7 +436,6 @@ local function getExactPlayerSize()
 		end
 	end
 
-	-- 4. Prioritas Terakhir: Hanya baca UI yang secara eksplisit bertuliskan "Size:"
 	for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
 		if guiObj:IsA("TextLabel") and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
 			local rawText = guiObj.Text
@@ -329,7 +454,62 @@ local function getExactPlayerSize()
 	return nil
 end
 
--- Fungsi mendapatkan folder Events secara aman
+local function getEventsFolder()
+	local character = LocalPlayer.Character
+	if character then
+		return character:FindFirstChild("Events")
+	end
+	return nil
+end
+
+-- Loop Eksekusi Auto Sell & Pemantau Size
+task.spawn(function()
+	while task.wait(0.15) do
+		local currentSize = getExactPlayerSize()
+
+		if currentSize then
+			titleLabel.Text = "ETW | Size: " .. tostring(math.floor(currentSize))
+		else
+			titleLabel.Text = "ETW | Size: ?"
+		end
+
+		local events = getEventsFolder()
+		if events then
+			if sellState.Value and events:FindFirstChild("Sell") then
+				events.Sell:FireServer()
+			end
+
+			if sellTargetState.Value and events:FindFirstChild("Sell") then
+				local targetNum = parseFormattedNumber(targetSizeVal.Value)
+
+				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
+					events.Sell:FireServer()
+					task.wait(0.5)
+				end
+			end
+		end
+	end
+end)
+
+-- ==========================================
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW BEHIND
+-- ==========================================
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Menghubungkan ke GUI dari Part 1a
+local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
+local stateFolder = screenGui:WaitForChild("ControlStates")
+
+local grabState = stateFolder:WaitForChild("Grab")
+local eatState = stateFolder:WaitForChild("Eat")
+local cubeState = stateFolder:WaitForChild("CollectCube")
+local throwState = stateFolder:WaitForChild("AutoThrow")
+local targetPlayerVal = stateFolder:WaitForChild("TargetPlayer")
+
 local function getEventsFolder()
 	local character = LocalPlayer.Character
 	if character then
@@ -361,39 +541,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- 2. Loop Eksekusi Auto Sell & Pemantau Size
-task.spawn(function()
-	while task.wait(0.15) do
-		local currentSize = getExactPlayerSize()
-
-		-- Tampilkan angka Size yang terbaca di header menu
-		if currentSize then
-			titleLabel.Text = "ETW | Size: " .. tostring(math.floor(currentSize))
-		else
-			titleLabel.Text = "ETW | Size: ?"
-		end
-
-		local events = getEventsFolder()
-		if events then
-			-- Auto Sell Terus-Menerus
-			if sellState.Value and events:FindFirstChild("Sell") then
-				events.Sell:FireServer()
-			end
-
-			-- Sell At: HANYA menjual jika currentSize valid & benar-benar >= angka di TextBox
-			if sellTargetState.Value and events:FindFirstChild("Sell") then
-				local targetNum = parseFormattedNumber(targetSizeVal.Value)
-
-				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
-					events.Sell:FireServer()
-					task.wait(0.5) -- Jeda agar tidak spam sell saat server sedang mereset Size
-				end
-			end
-		end
-	end
-end)
-
--- 3. Loop Eksekusi Khusus Auto Collect Cube
+-- 2. Loop Eksekusi Auto Collect Cube
 task.spawn(function()
 	while task.wait() do
 		if cubeState.Value then
@@ -404,6 +552,39 @@ task.spawn(function()
 					if c.Name == "Cube" and c:IsA("Part") then
 						c.CFrame = hrp.CFrame
 					end
+				end
+			end
+		end
+	end
+end)
+
+-- 3. Loop Eksekusi Auto Throw Behind Player
+task.spawn(function()
+	while task.wait(0.15) do
+		if throwState.Value and targetPlayerVal.Value ~= "" then
+			local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
+			local targetChar = targetPlayer and targetPlayer.Character
+			local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+
+			local myChar = LocalPlayer.Character
+			local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+			local events = getEventsFolder()
+
+			if targetHRP and myHRP and events then
+				-- Posisikan karakter 5 stud di belakang punggung target dan menghadap ke target
+				local behindCFrame = targetHRP.CFrame * CFrame.new(0, 0, 5)
+				myHRP.CFrame = CFrame.lookAt(behindCFrame.Position, targetHRP.Position)
+
+				-- Ambil objek lalu lempar menggunakan Throw:FireServer()
+				local grabEvent = events:FindFirstChild("Grab")
+				local throwEvent = events:FindFirstChild("Throw")
+
+				if grabEvent then
+					grabEvent:FireServer(unpack(grabArgs))
+				end
+				task.wait(0.05)
+				if throwEvent then
+					throwEvent:FireServer()
 				end
 			end
 		end
