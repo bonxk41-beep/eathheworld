@@ -522,7 +522,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- PART 3: AUTO GRAB, EAT, CUBE & THROW (POSISI KAKI)
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW (POSISI PAS)
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -587,7 +587,7 @@ task.spawn(function()
 	end
 end)
 
--- 3. Penahan Posisi Melayang di Belakang & Sedikit Ke Bawah (Sejajar Kaki Target)
+-- 3. Penahan Posisi Melayang di Belakang Target
 local hoverForce = nil
 RunService.Heartbeat:Connect(function()
 	local myChar = LocalPlayer.Character
@@ -610,9 +610,9 @@ RunService.Heartbeat:Connect(function()
 				hoverForce.Parent = myHRP
 			end
 
-			-- Jarak mundur otomatis & posisi diturunkan ke bawah (-3 stud sejajar kaki target)
+			-- Dinaikkan ke -1.5 stud agar pas di kaki tanpa terlalu rendah
 			local safeDistance = (myHRP.Size.Z * 0.6) + (targetHRP.Size.Z * 0.6) + 5
-			local lowerOffsetY = -3 -- Ubah angka negatif ini jika ingin lebih rendah atau lebih tinggi
+			local lowerOffsetY = -1.5
 			local behindLowerPos = (targetHRP.CFrame * CFrame.new(0, lowerOffsetY, safeDistance)).Position
 			local targetFeetPos = targetHRP.Position + Vector3.new(0, lowerOffsetY, 0)
 
@@ -652,4 +652,3 @@ task.spawn(function()
 		end
 	end
 end)
- 
