@@ -522,7 +522,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- PART 3: AUTO GRAB, EAT, CUBE & THROW (FIX BLOK)
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW (POSISI KAKI)
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -587,7 +587,7 @@ task.spawn(function()
 	end
 end)
 
--- 3. Penahan Posisi Melayang di Belakang Target (Tanpa Anchored agar blok tidak hilang)
+-- 3. Penahan Posisi Melayang di Belakang & Sedikit Ke Bawah (Sejajar Kaki Target)
 local hoverForce = nil
 RunService.Heartbeat:Connect(function()
 	local myChar = LocalPlayer.Character
@@ -599,10 +599,8 @@ RunService.Heartbeat:Connect(function()
 		local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
 
 		if targetHRP and myHRP then
-			-- Pastikan Anchored selalu false agar fisik blok yang dilempar tetap aktif
 			myHRP.Anchored = false
 
-			-- Buat BodyVelocity sebagai penahan gravitasi di udara
 			if not hoverForce or hoverForce.Parent ~= myHRP then
 				if hoverForce then hoverForce:Destroy() end
 				hoverForce = Instance.new("BodyVelocity")
@@ -612,15 +610,17 @@ RunService.Heartbeat:Connect(function()
 				hoverForce.Parent = myHRP
 			end
 
-			-- Jarak mundur otomatis menyesuaikan ukuran badan karakter kita & target agar tidak bertabrakan
+			-- Jarak mundur otomatis & posisi diturunkan ke bawah (-3 stud sejajar kaki target)
 			local safeDistance = (myHRP.Size.Z * 0.6) + (targetHRP.Size.Z * 0.6) + 5
-			local behindPos = (targetHRP.CFrame * CFrame.new(0, 0, safeDistance)).Position
-			myHRP.CFrame = CFrame.lookAt(behindPos, targetHRP.Position)
+			local lowerOffsetY = -3 -- Ubah angka negatif ini jika ingin lebih rendah atau lebih tinggi
+			local behindLowerPos = (targetHRP.CFrame * CFrame.new(0, lowerOffsetY, safeDistance)).Position
+			local targetFeetPos = targetHRP.Position + Vector3.new(0, lowerOffsetY, 0)
+
+			myHRP.CFrame = CFrame.lookAt(behindLowerPos, targetFeetPos)
 			return
 		end
 	end
 
-	-- Hapus gaya penahan saat Auto Throw dimatikan
 	if hoverForce then
 		hoverForce:Destroy()
 		hoverForce = nil
@@ -642,7 +642,6 @@ task.spawn(function()
 						grabEvent:FireServer(unpack(grabArgs))
 					end
 
-					-- Beri jeda 0.2 detik agar server selesai memuat blok di tangan sebelum dilempar
 					task.wait(0.2)
 
 					if throwState.Value and throwEvent then
@@ -653,3 +652,4 @@ task.spawn(function()
 		end
 	end
 end)
+ 
