@@ -522,7 +522,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- PART 3: AUTO GRAB, EAT, CUBE & THROW (POSISI PAS)
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW (ANTI-TERPENDAM)
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -587,16 +587,18 @@ task.spawn(function()
 	end
 end)
 
--- 3. Penahan Posisi Melayang di Belakang Target
+-- 3. Penahan Posisi Melayang Sejajar Telapak Kaki Target (Anti-Terpendam)
 local hoverForce = nil
 RunService.Heartbeat:Connect(function()
 	local myChar = LocalPlayer.Character
 	local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
 
 	if throwState.Value and targetPlayerVal.Value ~= "" then
 		local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
 		local targetChar = targetPlayer and targetPlayer.Character
 		local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+		local targetHum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
 
 		if targetHRP and myHRP then
 			myHRP.Anchored = false
@@ -610,13 +612,21 @@ RunService.Heartbeat:Connect(function()
 				hoverForce.Parent = myHRP
 			end
 
-			-- Dinaikkan ke -1.5 stud agar pas di kaki tanpa terlalu rendah
-			local safeDistance = (myHRP.Size.Z * 0.6) + (targetHRP.Size.Z * 0.6) + 5
-			local lowerOffsetY = -1.5
-			local behindLowerPos = (targetHRP.CFrame * CFrame.new(0, lowerOffsetY, safeDistance)).Position
-			local targetFeetPos = targetHRP.Position + Vector3.new(0, lowerOffsetY, 0)
+			-- Menghitung posisi telapak kaki target (permukaan tanah) & tinggi badan kita sendiri
+			local targetHip = targetHum and targetHum.HipHeight or 2
+			local myHip = myHum and myHum.HipHeight or 2
 
-			myHRP.CFrame = CFrame.lookAt(behindLowerPos, targetFeetPos)
+			local targetGroundY = targetHRP.Position.Y - (targetHRP.Size.Y * 0.5) - targetHip
+			local mySafeY = targetGroundY + myHip + (myHRP.Size.Y * 0.5) + 0.5 -- +0.5 stud di atas tanah agar tidak terpendam
+
+			-- Jarak mundur otomatis menyesuaikan ukuran badan kita & target
+			local safeDistance = (myHRP.Size.Z * 0.6) + (targetHRP.Size.Z * 0.6) + 5
+			local behindXZ = (targetHRP.CFrame * CFrame.new(0, 0, safeDistance)).Position
+
+			local finalPos = Vector3.new(behindXZ.X, mySafeY, behindXZ.Z)
+			local lookTarget = Vector3.new(targetHRP.Position.X, mySafeY, targetHRP.Position.Z)
+
+			myHRP.CFrame = CFrame.lookAt(finalPos, lookTarget)
 			return
 		end
 	end
