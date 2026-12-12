@@ -1,9 +1,10 @@
 -- ==========================================
--- PART 1A: KERANGKA GUI, HEADER, LOGO & STATE
+-- PART 1A: KERANGKA GUI, SCROLLING & DRAG HP
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
@@ -16,7 +17,7 @@ screenGui.Name = "EatTheWorldControls"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = PlayerGui
 
--- Folder Penyimpan Status (Penghubung semua part)
+-- Folder Penyimpan Status
 local stateFolder = Instance.new("Folder")
 stateFolder.Name = "ControlStates"
 stateFolder.Parent = screenGui
@@ -46,31 +47,25 @@ targetPlayerVal.Name = "TargetPlayer"
 targetPlayerVal.Value = ""
 targetPlayerVal.Parent = stateFolder
 
--- Ukuran Menu
-local EXPANDED_SIZE = UDim2.new(0, 240, 0, 365)
-local MINIMIZED_SIZE = UDim2.new(0, 240, 0, 35)
-
-local isMinimizedVal = Instance.new("BoolValue")
-isMinimizedVal.Name = "IsMinimized"
-isMinimizedVal.Value = false
-isMinimizedVal.Parent = stateFolder
+-- Ukuran Menu Ringkas agar tidak menutupi layar HP
+local EXPANDED_SIZE = UDim2.new(0, 230, 0, 235)
+local MINIMIZED_SIZE = UDim2.new(0, 230, 0, 35)
+local isMinimized = false
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
 mainFrame.Size = EXPANDED_SIZE
-mainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
+mainFrame.Position = UDim2.new(0.04, 0, 0.22, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
-mainFrame.Active = true
-mainFrame.Draggable = true
 mainFrame.Parent = screenGui
 
 local uiCorner = Instance.new("UICorner")
 uiCorner.CornerRadius = UDim.new(0, 8)
 uiCorner.Parent = mainFrame
 
--- Header / Bar Judul
+-- Header / Bar Judul (Area Drag untuk HP & PC)
 local headerFrame = Instance.new("Frame")
 headerFrame.Name = "Header"
 headerFrame.Size = UDim2.new(1, 0, 0, 35)
@@ -81,6 +76,34 @@ headerFrame.Parent = mainFrame
 local headerCorner = Instance.new("UICorner")
 headerCorner.CornerRadius = UDim.new(0, 8)
 headerCorner.Parent = headerFrame
+
+-- Sistem Drag Halus Khusus Layar Sentuh HP & Mouse
+local dragging, dragInput, dragStart, startPos
+headerFrame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+headerFrame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		local delta = input.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
 
 -- Logo "N" Berputar
 local logoContainer = Instance.new("Frame")
@@ -146,14 +169,26 @@ minCorner.CornerRadius = UDim.new(0, 6)
 minCorner.Parent = minimizeBtn
 
 minimizeBtn.MouseButton1Click:Connect(function()
-	isMinimizedVal.Value = not isMinimizedVal.Value
-	local targetSize = isMinimizedVal.Value and MINIMIZED_SIZE or EXPANDED_SIZE
-	minimizeBtn.Text = isMinimizedVal.Value and "+" or "-"
+	isMinimized = not isMinimized
+	local targetSize = isMinimized and MINIMIZED_SIZE or EXPANDED_SIZE
+	minimizeBtn.Text = isMinimized and "+" or "-"
 	TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = targetSize }):Play()
 end)
 
+-- Wadah Scroll Utama untuk Semua Fitur (Bisa digeser atas-bawah di HP)
+local contentScroll = Instance.new("ScrollingFrame")
+contentScroll.Name = "ContentScroll"
+contentScroll.Size = UDim2.new(1, 0, 1, -40)
+contentScroll.Position = UDim2.new(0, 0, 0, 38)
+contentScroll.BackgroundTransparency = 1
+contentScroll.BorderSizePixel = 0
+contentScroll.ScrollBarThickness = 4
+contentScroll.ScrollBarImageColor3 = Color3.fromRGB(120, 120, 140)
+contentScroll.CanvasSize = UDim2.new(0, 0, 0, 340)
+contentScroll.Parent = mainFrame
+
 -- ==========================================
--- PART 1B: TOMBOL FITUR, TEXTBOX & DROPDOWN PEMAIN
+-- PART 1B: TOMBOL FITUR & DROPDOWN DI SCROLL
 -- ==========================================
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -162,6 +197,7 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 -- Menghubungkan ke kerangka dari Part 1a
 local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
 local mainFrame = screenGui:WaitForChild("MainFrame")
+local contentScroll = mainFrame:WaitForChild("ContentScroll")
 local stateFolder = screenGui:WaitForChild("ControlStates")
 
 local sellState = stateFolder:WaitForChild("Sell")
@@ -172,20 +208,19 @@ local cubeState = stateFolder:WaitForChild("CollectCube")
 local throwState = stateFolder:WaitForChild("AutoThrow")
 local targetSizeVal = stateFolder:WaitForChild("TargetSize")
 local targetPlayerVal = stateFolder:WaitForChild("TargetPlayer")
-local isMinimizedVal = stateFolder:WaitForChild("IsMinimized")
 
--- Fungsi Pembantu Pembuat Tombol
+-- Fungsi Pembantu Pembuat Tombol di dalam ContentScroll
 local function createToggleButton(buttonName, displayText, yPos, stateObj, customWidth, onToggleCallback)
 	local button = Instance.new("TextButton")
 	button.Name = buttonName
-	button.Size = UDim2.new(customWidth or 0.85, 0, 0, 35)
-	button.Position = UDim2.new(0.075, 0, 0, yPos)
+	button.Size = UDim2.new(customWidth or 0.86, 0, 0, 34)
+	button.Position = UDim2.new(0.06, 0, 0, yPos)
 	button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
 	button.Text = displayText .. ": OFF"
 	button.TextColor3 = Color3.fromRGB(255, 255, 255)
 	button.Font = Enum.Font.GothamSemibold
 	button.TextSize = 12
-	button.Parent = mainFrame
+	button.Parent = contentScroll
 
 	local btnCorner = Instance.new("UICorner")
 	btnCorner.CornerRadius = UDim.new(0, 6)
@@ -215,14 +250,14 @@ end
 -- Membuat Tombol Utama
 local updateSellVisual, updateSellTargetVisual
 
-_, updateSellVisual = createToggleButton("SellButton", "Auto Sell", 45, sellState, 0.85, function(isOn)
+_, updateSellVisual = createToggleButton("SellButton", "Auto Sell", 5, sellState, 0.86, function(isOn)
 	if isOn and sellTargetState.Value then
 		sellTargetState.Value = false
 		updateSellTargetVisual()
 	end
 end)
 
-_, updateSellTargetVisual = createToggleButton("SellTargetButton", "Sell At", 90, sellTargetState, 0.53, function(isOn)
+_, updateSellTargetVisual = createToggleButton("SellTargetButton", "Sell At", 47, sellTargetState, 0.54, function(isOn)
 	if isOn and sellState.Value then
 		sellState.Value = false
 		updateSellVisual()
@@ -231,8 +266,8 @@ end)
 
 local targetSizeBox = Instance.new("TextBox")
 targetSizeBox.Name = "TargetSizeBox"
-targetSizeBox.Size = UDim2.new(0.29, 0, 0, 35)
-targetSizeBox.Position = UDim2.new(0.635, 0, 0, 90)
+targetSizeBox.Size = UDim2.new(0.29, 0, 0, 34)
+targetSizeBox.Position = UDim2.new(0.63, 0, 0, 47)
 targetSizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
 targetSizeBox.Text = "100"
 targetSizeBox.PlaceholderText = "Size"
@@ -241,7 +276,7 @@ targetSizeBox.PlaceholderColor3 = Color3.fromRGB(160, 160, 160)
 targetSizeBox.Font = Enum.Font.GothamBold
 targetSizeBox.TextSize = 13
 targetSizeBox.ClearTextOnFocus = false
-targetSizeBox.Parent = mainFrame
+targetSizeBox.Parent = contentScroll
 
 local boxCorner = Instance.new("UICorner")
 boxCorner.CornerRadius = UDim.new(0, 6)
@@ -251,38 +286,37 @@ targetSizeBox:GetPropertyChangedSignal("Text"):Connect(function()
 	targetSizeVal.Value = targetSizeBox.Text
 end)
 
-createToggleButton("GrabButton", "Auto Grab (Fast)", 135, grabState)
-createToggleButton("EatButton", "Auto Eat (Fast)", 180, eatState)
-createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, cubeState)
-createToggleButton("AutoThrowButton", "Auto Throw Behind", 270, throwState)
+createToggleButton("GrabButton", "Auto Grab (Fast)", 89, grabState)
+createToggleButton("EatButton", "Auto Eat (Fast)", 131, eatState)
+createToggleButton("CollectCubeButton", "Auto Collect Cube", 173, cubeState)
+createToggleButton("AutoThrowButton", "Auto Throw Behind", 215, throwState)
 
 -- Tombol Pemilih Target Pemain (Dropdown Toggle)
 local playerDropdownBtn = Instance.new("TextButton")
 playerDropdownBtn.Name = "PlayerDropdownButton"
-playerDropdownBtn.Size = UDim2.new(0.85, 0, 0, 32)
-playerDropdownBtn.Position = UDim2.new(0.075, 0, 0, 315)
+playerDropdownBtn.Size = UDim2.new(0.86, 0, 0, 32)
+playerDropdownBtn.Position = UDim2.new(0.06, 0, 0, 257)
 playerDropdownBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
 playerDropdownBtn.Text = "Target: [Pilih Pemain] ▼"
 playerDropdownBtn.TextColor3 = Color3.fromRGB(230, 230, 230)
 playerDropdownBtn.Font = Enum.Font.GothamSemibold
 playerDropdownBtn.TextSize = 12
-playerDropdownBtn.Parent = mainFrame
+playerDropdownBtn.Parent = contentScroll
 
 local dropCorner = Instance.new("UICorner")
 dropCorner.CornerRadius = UDim.new(0, 6)
 dropCorner.Parent = playerDropdownBtn
 
--- Daftar ScrollingFrame Pemain di Server
+-- Daftar ScrollingFrame Pemain di dalam Menu Scroll
 local playerListFrame = Instance.new("ScrollingFrame")
 playerListFrame.Name = "PlayerListFrame"
-playerListFrame.Size = UDim2.new(0.85, 0, 0, 120)
-playerListFrame.Position = UDim2.new(0.075, 0, 0, 352)
+playerListFrame.Size = UDim2.new(0.86, 0, 0, 110)
+playerListFrame.Position = UDim2.new(0.06, 0, 0, 294)
 playerListFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
 playerListFrame.BorderSizePixel = 0
 playerListFrame.ScrollBarThickness = 4
 playerListFrame.Visible = false
-playerListFrame.ZIndex = 10
-playerListFrame.Parent = mainFrame
+playerListFrame.Parent = contentScroll
 
 local listCorner = Instance.new("UICorner")
 listCorner.CornerRadius = UDim.new(0, 6)
@@ -297,9 +331,10 @@ local isDropdownOpen = false
 local function setDropdownOpen(open)
 	isDropdownOpen = open
 	playerListFrame.Visible = open
-	if not isMinimizedVal.Value then
-		local targetH = open and 485 or 365
-		mainFrame.Size = UDim2.new(0, 240, 0, targetH)
+	contentScroll.CanvasSize = UDim2.new(0, 0, 0, open and 415 or 300)
+	if open then
+		-- Otomatis scroll ke bawah agar daftar nama pemain langsung terlihat
+		contentScroll.CanvasPosition = Vector2.new(0, 150)
 	end
 end
 
@@ -307,7 +342,7 @@ playerDropdownBtn.MouseButton1Click:Connect(function()
 	setDropdownOpen(not isDropdownOpen)
 end)
 
--- Fungsi Refresh Daftar Pemain Otomatis (Saat Pemain Masuk / Keluar)
+-- Fungsi Refresh Daftar Pemain Otomatis
 local function refreshPlayerList()
 	for _, child in ipairs(playerListFrame:GetChildren()) do
 		if child:IsA("TextButton") then
@@ -332,7 +367,6 @@ local function refreshPlayerList()
 			itemBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 			itemBtn.Font = Enum.Font.Gotham
 			itemBtn.TextSize = 11
-			itemBtn.ZIndex = 11
 			itemBtn.Parent = playerListFrame
 
 			local itemCorner = Instance.new("UICorner")
@@ -364,7 +398,6 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Menghubungkan ke GUI dari Part 1a
 local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
 local mainFrame = screenGui:WaitForChild("MainFrame")
 local headerFrame = mainFrame:WaitForChild("Header")
@@ -375,7 +408,6 @@ local sellState = stateFolder:WaitForChild("Sell")
 local sellTargetState = stateFolder:WaitForChild("SellTarget")
 local targetSizeVal = stateFolder:WaitForChild("TargetSize")
 
--- Fungsi konversi singkatan angka
 local function parseFormattedNumber(str)
 	if not str then return nil end
 	str = tostring(str):gsub(",", ""):gsub("%s+", ""):upper()
@@ -397,7 +429,6 @@ local function parseFormattedNumber(str)
 	return num
 end
 
--- Fungsi Pemindaian Nilai Size Pemain
 local function getExactPlayerSize()
 	local character = LocalPlayer.Character
 
@@ -462,7 +493,6 @@ local function getEventsFolder()
 	return nil
 end
 
--- Loop Eksekusi Auto Sell & Pemantau Size
 task.spawn(function()
 	while task.wait(0.15) do
 		local currentSize = getExactPlayerSize()
@@ -492,7 +522,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- PART 3: AUTO GRAB, EAT, CUBE & THROW (ANTI-JATUH)
+-- PART 3: AUTO GRAB, EAT, CUBE & THROW (FIX BLOK)
 -- ==========================================
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -500,7 +530,6 @@ local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Menghubungkan ke GUI dari Part 1a
 local screenGui = PlayerGui:WaitForChild("EatTheWorldControls")
 local stateFolder = screenGui:WaitForChild("ControlStates")
 
@@ -558,12 +587,11 @@ task.spawn(function()
 	end
 end)
 
--- 3. Pengunci Posisi Anti-Jatuh di Belakang Target (Setiap Frame)
-local wasThrowing = false
+-- 3. Penahan Posisi Melayang di Belakang Target (Tanpa Anchored agar blok tidak hilang)
+local hoverForce = nil
 RunService.Heartbeat:Connect(function()
 	local myChar = LocalPlayer.Character
 	local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
 
 	if throwState.Value and targetPlayerVal.Value ~= "" then
 		local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
@@ -571,33 +599,37 @@ RunService.Heartbeat:Connect(function()
 		local targetHRP = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
 
 		if targetHRP and myHRP then
-			wasThrowing = true
-			-- Kunci gravitasi dan momentum agar tidak jatuh ke bawah
-			myHRP.Anchored = true
-			myHRP.AssemblyLinearVelocity = Vector3.zero
-			myHRP.AssemblyAngularVelocity = Vector3.zero
+			-- Pastikan Anchored selalu false agar fisik blok yang dilempar tetap aktif
+			myHRP.Anchored = false
 
-			-- Posisikan tepat 5 stud di belakang target & menghadap ke target
-			local behindPos = (targetHRP.CFrame * CFrame.new(0, 0, 5)).Position
+			-- Buat BodyVelocity sebagai penahan gravitasi di udara
+			if not hoverForce or hoverForce.Parent ~= myHRP then
+				if hoverForce then hoverForce:Destroy() end
+				hoverForce = Instance.new("BodyVelocity")
+				hoverForce.Name = "AntiFallHover"
+				hoverForce.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+				hoverForce.Velocity = Vector3.zero
+				hoverForce.Parent = myHRP
+			end
+
+			-- Jarak mundur otomatis menyesuaikan ukuran badan karakter kita & target agar tidak bertabrakan
+			local safeDistance = (myHRP.Size.Z * 0.6) + (targetHRP.Size.Z * 0.6) + 5
+			local behindPos = (targetHRP.CFrame * CFrame.new(0, 0, safeDistance)).Position
 			myHRP.CFrame = CFrame.lookAt(behindPos, targetHRP.Position)
 			return
 		end
 	end
 
-	-- Lepas kunci (Anchored = false) otomatis saat Auto Throw dimatikan atau target hilang
-	if wasThrowing and myHRP then
-		myHRP.Anchored = false
-		myHRP.AssemblyLinearVelocity = Vector3.zero
-		if myHum then
-			myHum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end
-		wasThrowing = false
+	-- Hapus gaya penahan saat Auto Throw dimatikan
+	if hoverForce then
+		hoverForce:Destroy()
+		hoverForce = nil
 	end
 end)
 
--- 4. Loop Eksekusi Grab & Throw saat Posisi Terkunci
+-- 4. Loop Eksekusi Grab -> Jeda Fisik -> Throw
 task.spawn(function()
-	while task.wait(0.15) do
+	while task.wait(0.35) do
 		if throwState.Value and targetPlayerVal.Value ~= "" then
 			local targetPlayer = Players:FindFirstChild(targetPlayerVal.Value)
 			if targetPlayer and targetPlayer.Character then
@@ -609,8 +641,11 @@ task.spawn(function()
 					if grabEvent then
 						grabEvent:FireServer(unpack(grabArgs))
 					end
-					task.wait(0.05)
-					if throwEvent then
+
+					-- Beri jeda 0.2 detik agar server selesai memuat blok di tangan sebelum dilempar
+					task.wait(0.2)
+
+					if throwState.Value and throwEvent then
 						throwEvent:FireServer()
 					end
 				end
